@@ -139,6 +139,31 @@ test('a phone number and a price written with spaces keep their order in an Arab
   assert.match(draw('يصل الطلب خلال 5 أيام.'), /<p>يصل الطلب خلال 5 أيام\.<\/p>/);
 });
 
+test('a price is drawn whole with its currency sign, with the space the answer wrote', () => {
+  const draw = (text: string) => renderToStaticMarkup(createElement(parts.PartsProvider, {
+    locale: 'en',
+    children: createElement(parts.AnswerText, { text, streaming: false, linkAllowed: NO_LINKS }),
+  }));
+  const prices = (text: string) => [...draw(text).matchAll(/<span class="aic-price">(.*?)<\/span>/g)]
+    .map((match) => match[1]);
+  assert.deepEqual(prices('| Chambre | Prix |\n|---|---|\n| Double | 115,00 € |'), ['115,00 €']);
+  const written = [
+    '5 €', '1 249 €', '1 234 567,89 €', '1.299,00 €', '1\u202f249 €', '129 ₪', '$20', '$ 1,299.00', '₹1,29,900',
+  ];
+  for (const price of written) {
+    assert.deepEqual(prices(`Now ${price}, in stock.`), [price]);
+  }
+  assert.deepEqual(prices('De 79,00 € à 115,00 €, **189,50 €** au lac.'), ['79,00 €', '115,00 €', '189,50 €']);
+  assert.deepEqual(prices('**Prijs:** € 79,00 per nacht, **129** € in mei, iPhone 15 $799'), ['€ 79,00', ' €', '$799']);
+  // A number with no currency sign, code, and digits longer than any price stay in the text, which breaks as before.
+  assert.deepEqual(prices(`0555 12 34 56, 12 pieces, 250 g, \`5 €\`, ${'1'.repeat(40)} €, $${'1'.repeat(40)}`), []);
+  // An amount that numberOrder.ts sets apart keeps its <bdi>, and a phone number there breaks as before.
+  assert.match(draw('| Prix |\n|---|\n| 1 249 € |'), /<bdi class="aic-price">1 249<\/bdi><span class="aic-price"> €<\/span>/);
+  assert.match(draw('السعر 12 900 €، أو 129 €'),
+    /<bdi class="aic-price">12 900<\/bdi><span class="aic-price"> €<\/span>، أو <span class="aic-price">129 €<\/span>/);
+  assert.match(draw('الهاتف 0555 12 34 56'), /<bdi>0555 12 34 56<\/bdi>/);
+});
+
 test('a tool still working when the visitor stopped the answer shows as stopped, not running', () => {
   const call = { id: 'c1', name: 'search', arguments: { query: 'calm reads' } };
   const turn: ChatTurn = { question: 'Which book next?', answer: '', tools: [{ call, result: null }] };

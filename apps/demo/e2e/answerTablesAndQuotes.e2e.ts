@@ -1,7 +1,7 @@
 // Tables and quotations in a live browser: a wide table scrolls sideways inside a 360px phone module without
-// overflowing the page, chunk-by-chunk streaming holds back partial delimiters and places the caret in the active
-// cell, Hebrew RTL and dark mode keep table and quote direction right, and the Web Components render both inside
-// their Shadow DOM.
+// overflowing the page, a price keeps its currency sign on its line, chunk-by-chunk streaming holds back partial
+// delimiters and places the caret in the active cell, Hebrew RTL and dark mode keep table and quote direction right,
+// and the Web Components render both inside their Shadow DOM.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -94,6 +94,32 @@ test('on a 360px phone a wide table scrolls in its frame and a quotation renders
   await expect(quote).toContainText('Returns are free within 30 days of purchase.');
   const borderWidth = await quote.evaluate((el) => parseFloat(getComputedStyle(el).borderInlineStartWidth));
   expect(borderWidth).toBeGreaterThanOrEqual(3);
+});
+
+test('on a 375px phone a price in a table stays on one line with its currency sign', async ({ page }) => {
+  // Three rows of a table Claude Haiku 5.5 wrote on 28 December 2026, with an ordinary space before each €.
+  const answer = [
+    '| Chambre | Lits | Prix / nuit | Petit-déjeuner | Vue |',
+    '|---|---|---|---|---|',
+    '| **Single** | 1 lit | 79,00 € | Non | Cour |',
+    '| **Double** | 1 grand lit | 115,00 € | Oui | Jardin |',
+    '| **Suite** | 1 grand lit | 249,00 € | Oui | Lac |',
+  ].join('\n');
+  await page.setViewportSize({ width: 375, height: 760 });
+  await stubWallet(page, answer);
+  await page.goto('/?module=inline');
+  await ask(page, 'Quels sont vos tarifs ?');
+
+  const prices = page.locator('.aic-answer tbody td:nth-child(3) .aic-cell-text');
+  await expect(prices).toHaveText(['79,00 €', '115,00 €', '249,00 €']);
+  // Each line a text takes has a box with a top of its own.
+  const lines = await prices.evaluateAll((cells) => cells.map((cell) => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    return new Set([...text.getClientRects()].map((box) => Math.round(box.top))).size;
+  }));
+  expect(lines).toEqual([1, 1, 1]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
 test('chunk-by-chunk streaming suppresses partial syntax and places the caret in the active cell', async ({ page }) => {

@@ -322,6 +322,12 @@
   white-space: pre-line;
 }
 
+/* A price keeps its currency sign beside it: a table narrows a column to its widest unbroken text, which left the sign
+   of `79,00 €` on a line of its own. */
+.aic-answer .aic-price {
+  white-space: nowrap;
+}
+
 /* The caret the answer writes behind it, held still while the words arrive. */
 .aic-caret {
   display: inline-block;
